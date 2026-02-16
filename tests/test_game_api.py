@@ -12,7 +12,7 @@ def client():
 
 
 def test_game_question_and_validate(client):
-    rv = client.get('/api/game/question')
+    rv = client.get('/api/game/question?level=easy')
     assert rv.status_code == 200
     j = rv.get_json()
     if not j.get('ok'):
@@ -20,16 +20,16 @@ def test_game_question_and_validate(client):
 
     q = j['question']
     assert 'root' in q and 'choices' in q
+    assert 'id' in q
 
-    # ensure at least one choice validates true
-    found_valid = False
-    for ch in q['choices']:
-        rv2 = client.post('/api/game/validate', json={'root': q['root'], 'choice': ch})
-        assert rv2.status_code == 200
-        r2 = rv2.get_json()
-        assert r2.get('ok') is True
-        if r2.get('valid'):
-            found_valid = True
-            break
+    # look up the correct answer from the server cache
+    qid = q['id']
+    correct = app._game_cache.get(qid, {}).get('answer')
+    assert correct is not None, 'Answer not found in game cache'
+    assert correct in q['choices'], 'Correct answer must be among choices'
 
-    assert found_valid, 'No valid choice matched the root derivations'
+    rv2 = client.post('/api/game/validate', json={'id': qid, 'choice': correct})
+    assert rv2.status_code == 200
+    r2 = rv2.get_json()
+    assert r2.get('ok') is True
+    assert r2.get('valid') is True

@@ -15,6 +15,7 @@ let taQuestions = [];
 let taIndex = 0;
 let taTimer = null;
 let taTimeLeft = 60;
+let taTotalTime = 60;
 let taCorrect = 0;
 let taWrong = 0;
 let taPoints = 0;
@@ -86,7 +87,7 @@ function updatePlayerBar(data) {
     }
     if (data.new_achievements) {
         data.new_achievements.forEach(a => {
-            showToast(`${a.icon} إنجاز جديد: ${a.name}<br><small>${a.desc}</small>`, 'achievement', 5000);
+            showToast(`${escapeHtml(a.icon)} إنجاز جديد: ${escapeHtml(a.name)}<br><small>${escapeHtml(a.desc)}</small>`, 'achievement', 5000);
         });
     }
 }
@@ -157,31 +158,35 @@ async function classicNext() {
     spellContainer.style.display = 'none';
 
     const level = getLevel();
-    const resp = await fetch(`/api/game/question?level=${level}`);
-    const data = await resp.json();
-    if (!data.ok) {
-        document.getElementById('classic-prompt').textContent = data.message || 'لا توجد أسئلة';
-        return;
-    }
-    classicQuestion = data.question;
-    classicStart = performance.now();
-    document.getElementById('classic-prompt').textContent = classicQuestion.prompt;
+    try {
+        const resp = await fetch(`/api/game/question?level=${level}`);
+        const data = await resp.json();
+        if (!data.ok) {
+            document.getElementById('classic-prompt').textContent = data.message || 'لا توجد أسئلة';
+            return;
+        }
+        classicQuestion = data.question;
+        classicStart = performance.now();
+        document.getElementById('classic-prompt').textContent = classicQuestion.prompt;
 
-    if (classicQuestion.type === 'spell-missing') {
-        // free-text input
-        spellContainer.style.display = '';
-        document.getElementById('classic-spell-input').value = '';
-        document.getElementById('classic-spell-input').focus();
-    } else {
-        // multiple choice
-        const choices = classicQuestion.choices || [];
-        choices.forEach(ch => {
-            const btn = document.createElement('button');
-            btn.className = 'choice-btn';
-            btn.textContent = ch;
-            btn.onclick = () => submitClassicChoice(ch, btn);
-            choicesEl.appendChild(btn);
-        });
+        if (classicQuestion.type === 'spell-missing') {
+            // free-text input
+            spellContainer.style.display = '';
+            document.getElementById('classic-spell-input').value = '';
+            document.getElementById('classic-spell-input').focus();
+        } else {
+            // multiple choice
+            const choices = classicQuestion.choices || [];
+            choices.forEach(ch => {
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn';
+                btn.textContent = ch;
+                btn.onclick = () => submitClassicChoice(ch, btn);
+                choicesEl.appendChild(btn);
+            });
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -198,30 +203,34 @@ async function submitClassicChoice(choice, btnEl) {
     if (classicQuestion.root) payload.root = classicQuestion.root;
     if (classicQuestion.derived) payload.derived = classicQuestion.derived;
 
-    const resp = await fetch('/api/game/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    const j = await resp.json();
-    const feedbackEl = document.getElementById('classic-feedback');
+    try {
+        const resp = await fetch('/api/game/validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const j = await resp.json();
+        const feedbackEl = document.getElementById('classic-feedback');
 
-    // disable all buttons
-    document.querySelectorAll('#classic-choices .choice-btn').forEach(b => {
-        b.disabled = true;
-        b.classList.add('disabled');
-    });
+        // disable all buttons
+        document.querySelectorAll('#classic-choices .choice-btn').forEach(b => {
+            b.disabled = true;
+            b.classList.add('disabled');
+        });
 
-    if (j.ok && j.valid) {
-        feedbackEl.innerHTML = `✓ إجابة صحيحة! <strong>+${j.points} نقطة</strong>`;
-        feedbackEl.className = 'feedback success';
-        if (btnEl) btnEl.classList.add('correct-btn');
-        updatePlayerBar(j);
-    } else {
-        feedbackEl.innerHTML = `✗ إجابة خاطئة — الجواب الصحيح: <strong>${j.correct_answer || '—'}</strong>`;
-        feedbackEl.className = 'feedback error';
-        if (btnEl) btnEl.classList.add('wrong-btn');
-        updatePlayerBar({ ...j, points: 0 });
+        if (j.ok && j.valid) {
+            feedbackEl.innerHTML = `✓ إجابة صحيحة! <strong>+${j.points} نقطة</strong>`;
+            feedbackEl.className = 'feedback success';
+            if (btnEl) btnEl.classList.add('correct-btn');
+            updatePlayerBar(j);
+        } else {
+            feedbackEl.innerHTML = `✗ إجابة خاطئة — الجواب الصحيح: <strong>${escapeHtml(j.correct_answer) || '—'}</strong>`;
+            feedbackEl.className = 'feedback error';
+            if (btnEl) btnEl.classList.add('wrong-btn');
+            updatePlayerBar({ ...j, points: 0 });
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -261,33 +270,38 @@ function resetTimeAttack() {
 async function startTimeAttack() {
     resetTimeAttack();
     const level = getLevel();
-    const resp = await fetch(`/api/game/time-attack/start?level=${level}&count=20`);
-    const data = await resp.json();
-    if (!data.ok || !data.questions || data.questions.length === 0) {
-        document.getElementById('ta-prompt').textContent = 'لا توجد أسئلة متاحة';
-        return;
-    }
-    taQuestions = data.questions;
-    document.getElementById('ta-start-controls').style.display = 'none';
-
-    // start timer
-    taTimeLeft = data.time_limit || 60;
-    taTimer = setInterval(() => {
-        taTimeLeft--;
-        document.getElementById('ta-timer-label').textContent = taTimeLeft;
-        const pct = (taTimeLeft / 60) * 100;
-        const bar = document.getElementById('ta-timer-bar');
-        bar.style.width = pct + '%';
-        if (taTimeLeft <= 10) bar.classList.add('danger');
-        else if (taTimeLeft <= 20) bar.classList.add('warning');
-        if (taTimeLeft <= 0) {
-            clearInterval(taTimer);
-            taTimer = null;
-            finishTimeAttack();
+    try {
+        const resp = await fetch(`/api/game/time-attack/start?level=${level}&count=20`);
+        const data = await resp.json();
+        if (!data.ok || !data.questions || data.questions.length === 0) {
+            document.getElementById('ta-prompt').textContent = 'لا توجد أسئلة متاحة';
+            return;
         }
-    }, 1000);
+        taQuestions = data.questions;
+        document.getElementById('ta-start-controls').style.display = 'none';
 
-    showTAQuestion();
+        // start timer
+        taTimeLeft = data.time_limit || 60;
+        taTotalTime = taTimeLeft;
+        taTimer = setInterval(() => {
+            taTimeLeft--;
+            document.getElementById('ta-timer-label').textContent = taTimeLeft;
+            const pct = (taTimeLeft / taTotalTime) * 100;
+            const bar = document.getElementById('ta-timer-bar');
+            bar.style.width = pct + '%';
+            if (taTimeLeft <= 10) { bar.classList.remove('warning'); bar.classList.add('danger'); }
+            else if (taTimeLeft <= 20) bar.classList.add('warning');
+            if (taTimeLeft <= 0) {
+                clearInterval(taTimer);
+                taTimer = null;
+                finishTimeAttack();
+            }
+        }, 1000);
+
+        showTAQuestion();
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
+    }
 }
 
 function showTAQuestion() {
@@ -324,35 +338,39 @@ async function finishTimeAttack() {
     document.getElementById('ta-choices').innerHTML = '';
     document.getElementById('ta-prompt').textContent = 'انتهى الوقت!';
 
-    const resp = await fetch('/api/game/time-attack/finish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            player: getPlayer(),
-            answers: taAnswers,
-            level: getLevel(),
-        }),
-    });
-    const j = await resp.json();
-    taCorrect = j.correct || 0;
-    taWrong = (j.total || 0) - taCorrect;
-    taPoints = j.total_points || 0;
-    document.getElementById('ta-correct').textContent = taCorrect;
-    document.getElementById('ta-wrong').textContent = taWrong;
-    document.getElementById('ta-points').textContent = taPoints;
-    document.getElementById('ta-feedback').innerHTML =
-        `<div class="ta-result">أجبت على <strong>${j.total}</strong> سؤال — <strong>${taCorrect}</strong> صحيح — <strong>${taPoints}</strong> نقطة</div>`;
-    document.getElementById('ta-feedback').className = 'feedback success';
-    document.getElementById('ta-end-controls').style.display = '';
-    document.getElementById('ta-start-controls').style.display = 'none';
-
-    if (j.xp !== undefined) {
-        updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: taPoints });
-    }
-    if (j.new_achievements) {
-        j.new_achievements.forEach(a => {
-            showToast(`${a.icon} ${a.name}`, 'achievement', 5000);
+    try {
+        const resp = await fetch('/api/game/time-attack/finish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                player: getPlayer(),
+                answers: taAnswers,
+                level: getLevel(),
+            }),
         });
+        const j = await resp.json();
+        taCorrect = j.correct || 0;
+        taWrong = (j.total || 0) - taCorrect;
+        taPoints = j.total_points || 0;
+        document.getElementById('ta-correct').textContent = taCorrect;
+        document.getElementById('ta-wrong').textContent = taWrong;
+        document.getElementById('ta-points').textContent = taPoints;
+        document.getElementById('ta-feedback').innerHTML =
+            `<div class="ta-result">أجبت على <strong>${j.total}</strong> سؤال — <strong>${taCorrect}</strong> صحيح — <strong>${taPoints}</strong> نقطة</div>`;
+        document.getElementById('ta-feedback').className = 'feedback success';
+        document.getElementById('ta-end-controls').style.display = '';
+        document.getElementById('ta-start-controls').style.display = 'none';
+
+        if (j.xp !== undefined) {
+            updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: taPoints });
+        }
+        if (j.new_achievements) {
+            j.new_achievements.forEach(a => {
+                showToast(`${escapeHtml(a.icon)} ${escapeHtml(a.name)}`, 'achievement', 5000);
+            });
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -367,19 +385,23 @@ async function startWordExplorer() {
     document.getElementById('we-hint').style.display = 'none';
     document.getElementById('we-guess-input').value = '';
 
-    const resp = await fetch('/api/game/word-explorer/start');
-    const data = await resp.json();
-    if (!data.ok) {
-        document.getElementById('we-prompt').textContent = 'لا توجد بيانات كافية';
-        return;
+    try {
+        const resp = await fetch('/api/game/word-explorer/start');
+        const data = await resp.json();
+        if (!data.ok) {
+            document.getElementById('we-prompt').textContent = 'لا توجد بيانات كافية';
+            return;
+        }
+        const ch = data.challenge;
+        weId = ch.id;
+        weTotal = ch.total;
+        weHint = ch.hint;
+        document.getElementById('we-prompt').textContent = ch.prompt;
+        updateExplorerProgress();
+        document.getElementById('we-guess-input').focus();
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
-    const ch = data.challenge;
-    weId = ch.id;
-    weTotal = ch.total;
-    weHint = ch.hint;
-    document.getElementById('we-prompt').textContent = ch.prompt;
-    updateExplorerProgress();
-    document.getElementById('we-guess-input').focus();
 }
 
 function updateExplorerProgress() {
@@ -397,25 +419,29 @@ async function submitExplorerGuess() {
         input.value = '';
         return;
     }
-    const resp = await fetch('/api/game/word-explorer/guess', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: weId, guess }),
-    });
-    const j = await resp.json();
-    if (j.found) {
-        weFoundWords.push(guess);
-        updateExplorerProgress();
-        addFoundWordBubble(guess, true);
-        document.getElementById('we-feedback').textContent = '✓ كلمة صحيحة!';
-        document.getElementById('we-feedback').className = 'feedback success';
-        if (weFoundWords.length === weTotal) {
-            showToast('🎉 اكتشفت جميع المشتقات! أحسنت!', 'achievement', 4000);
+    try {
+        const resp = await fetch('/api/game/word-explorer/guess', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: weId, guess }),
+        });
+        const j = await resp.json();
+        if (j.found) {
+            weFoundWords.push(guess);
+            updateExplorerProgress();
+            addFoundWordBubble(guess, true);
+            document.getElementById('we-feedback').textContent = '✓ كلمة صحيحة!';
+            document.getElementById('we-feedback').className = 'feedback success';
+            if (weFoundWords.length === weTotal) {
+                showToast('🎉 اكتشفت جميع المشتقات! أحسنت!', 'achievement', 4000);
+            }
+        } else {
+            document.getElementById('we-feedback').textContent = '✗ كلمة غير موجودة';
+            document.getElementById('we-feedback').className = 'feedback error';
+            addFoundWordBubble(guess, false);
         }
-    } else {
-        document.getElementById('we-feedback').textContent = '✗ كلمة غير موجودة';
-        document.getElementById('we-feedback').className = 'feedback error';
-        addFoundWordBubble(guess, false);
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
     input.value = '';
     input.focus();
@@ -436,27 +462,31 @@ function showExplorerHint() {
 }
 
 async function finishExplorer() {
-    const resp = await fetch('/api/game/word-explorer/finish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            id: weId,
-            found_words: weFoundWords,
-            player: getPlayer(),
-        }),
-    });
-    const j = await resp.json();
-    const fb = document.getElementById('we-feedback');
-    fb.innerHTML = `<div class="ta-result">وجدت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
-    if (j.missed && j.missed.length > 0) {
-        fb.innerHTML += `<div class="missed-words">الكلمات الفائتة: ${j.missed.join('، ')}</div>`;
-    }
-    fb.className = 'feedback success';
-    if (j.xp !== undefined) {
-        updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
-    }
-    if (j.new_achievements) {
-        j.new_achievements.forEach(a => showToast(`${a.icon} ${a.name}`, 'achievement', 5000));
+    try {
+        const resp = await fetch('/api/game/word-explorer/finish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: weId,
+                found_words: weFoundWords,
+                player: getPlayer(),
+            }),
+        });
+        const j = await resp.json();
+        const fb = document.getElementById('we-feedback');
+        fb.innerHTML = `<div class="ta-result">وجدت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
+        if (j.missed && j.missed.length > 0) {
+            fb.innerHTML += `<div class="missed-words">الكلمات الفائتة: ${j.missed.map(w => escapeHtml(w)).join('، ')}</div>`;
+        }
+        fb.className = 'feedback success';
+        if (j.xp !== undefined) {
+            updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
+        }
+        if (j.new_achievements) {
+            j.new_achievements.forEach(a => showToast(`${escapeHtml(a.icon)} ${escapeHtml(a.name)}`, 'achievement', 5000));
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -479,18 +509,22 @@ async function startPatternMaster() {
     document.getElementById('pm-board').innerHTML = '';
     document.getElementById('pm-feedback').textContent = '';
 
-    const resp = await fetch('/api/game/pattern-master/start');
-    const data = await resp.json();
-    if (!data.ok) {
-        document.getElementById('pm-prompt').textContent = 'لا توجد بيانات كافية';
-        return;
-    }
-    const ch = data.challenge;
-    pmId = ch.id;
-    pmWords = ch.words;
-    pmSchemes = ch.schemes;
+    try {
+        const resp = await fetch('/api/game/pattern-master/start');
+        const data = await resp.json();
+        if (!data.ok) {
+            document.getElementById('pm-prompt').textContent = 'لا توجد بيانات كافية';
+            return;
+        }
+        const ch = data.challenge;
+        pmId = ch.id;
+        pmWords = ch.words;
+        pmSchemes = ch.schemes;
 
-    renderPatternBoard();
+        renderPatternBoard();
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
+    }
 }
 
 function renderPatternBoard() {
@@ -534,43 +568,47 @@ async function submitPatternMaster() {
         showToast('طابق جميع الكلمات أولاً', 'info');
         return;
     }
-    const resp = await fetch('/api/game/pattern-master/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            id: pmId,
-            matches: pmSelected,
-            player: getPlayer(),
-        }),
-    });
-    const j = await resp.json();
-    const fb = document.getElementById('pm-feedback');
-    fb.innerHTML = `<div class="ta-result">أصبت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
-
-    // highlight correct/wrong
-    if (j.correct_answers) {
-        document.querySelectorAll('.pm-row').forEach(row => {
-            const sel = row.querySelector('.pm-select');
-            const word = sel.dataset.word;
-            const correct = j.correct_answers[word];
-            if (pmSelected[word] === correct) {
-                row.classList.add('pm-correct');
-            } else {
-                row.classList.add('pm-wrong');
-                const hint = document.createElement('span');
-                hint.className = 'pm-hint';
-                hint.textContent = ` ← ${correct}`;
-                row.appendChild(hint);
-            }
+    try {
+        const resp = await fetch('/api/game/pattern-master/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: pmId,
+                matches: pmSelected,
+                player: getPlayer(),
+            }),
         });
-    }
+        const j = await resp.json();
+        const fb = document.getElementById('pm-feedback');
+        fb.innerHTML = `<div class="ta-result">أصبت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
 
-    fb.className = 'feedback success';
-    if (j.xp !== undefined) {
-        updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
-    }
-    if (j.new_achievements) {
-        j.new_achievements.forEach(a => showToast(`${a.icon} ${a.name}`, 'achievement', 5000));
+        // highlight correct/wrong
+        if (j.correct_answers) {
+            document.querySelectorAll('.pm-row').forEach(row => {
+                const sel = row.querySelector('.pm-select');
+                const word = sel.dataset.word;
+                const correct = j.correct_answers[word];
+                if (pmSelected[word] === correct) {
+                    row.classList.add('pm-correct');
+                } else {
+                    row.classList.add('pm-wrong');
+                    const hint = document.createElement('span');
+                    hint.className = 'pm-hint';
+                    hint.textContent = ` ← ${correct}`;
+                    row.appendChild(hint);
+                }
+            });
+        }
+
+        fb.className = 'feedback success';
+        if (j.xp !== undefined) {
+            updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
+        }
+        if (j.new_achievements) {
+            j.new_achievements.forEach(a => showToast(`${escapeHtml(a.icon)} ${escapeHtml(a.name)}`, 'achievement', 5000));
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -587,16 +625,20 @@ async function startRootChain() {
     document.getElementById('rc-input-area').style.display = '';
     document.getElementById('rc-answer-input').value = '';
 
-    const resp = await fetch('/api/game/root-chain/start');
-    const data = await resp.json();
-    if (!data.ok) {
-        document.getElementById('rc-prompt').textContent = 'لا توجد بيانات كافية';
-        return;
+    try {
+        const resp = await fetch('/api/game/root-chain/start');
+        const data = await resp.json();
+        if (!data.ok) {
+            document.getElementById('rc-prompt').textContent = 'لا توجد بيانات كافية';
+            return;
+        }
+        rcId = data.challenge.id;
+        rcSteps = data.challenge.steps;
+        renderChainDots();
+        showChainStep();
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
-    rcId = data.challenge.id;
-    rcSteps = data.challenge.steps;
-    renderChainDots();
-    showChainStep();
 }
 
 function renderChainDots() {
@@ -642,47 +684,51 @@ async function submitChainAll() {
     document.getElementById('rc-input-area').style.display = 'none';
     document.getElementById('rc-prompt').textContent = 'جاري التحقق...';
 
-    const resp = await fetch('/api/game/root-chain/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            id: rcId,
-            answers: rcAnswers,
-            player: getPlayer(),
-        }),
-    });
-    const j = await resp.json();
-    document.getElementById('rc-prompt').textContent = 'النتيجة';
-    const fb = document.getElementById('rc-feedback');
-    let html = `<div class="ta-result">أصبت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
-    if (j.results) {
-        html += '<div class="chain-results">';
-        j.results.forEach(r => {
-            const icon = r.correct ? '✓' : '✗';
-            const cls = r.correct ? 'correct' : 'wrong';
-            html += `<div class="chain-result-item ${cls}">${icon} الخطوة ${r.step}: الجواب الصحيح «${r.answer}»</div>`;
+    try {
+        const resp = await fetch('/api/game/root-chain/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: rcId,
+                answers: rcAnswers,
+                player: getPlayer(),
+            }),
         });
-        html += '</div>';
-    }
-    fb.innerHTML = html;
-    fb.className = 'feedback';
+        const j = await resp.json();
+        document.getElementById('rc-prompt').textContent = 'النتيجة';
+        const fb = document.getElementById('rc-feedback');
+        let html = `<div class="ta-result">أصبت <strong>${j.correct}</strong> من <strong>${j.total}</strong> — <strong>${j.total_points}</strong> نقطة</div>`;
+        if (j.results) {
+            html += '<div class="chain-results">';
+            j.results.forEach(r => {
+                const icon = r.correct ? '✓' : '✗';
+                const cls = r.correct ? 'correct' : 'wrong';
+                html += `<div class="chain-result-item ${cls}">${icon} الخطوة ${r.step}: الجواب الصحيح «${escapeHtml(r.answer)}»</div>`;
+            });
+            html += '</div>';
+        }
+        fb.innerHTML = html;
+        fb.className = 'feedback';
 
-    // update dots
-    if (j.results) {
-        document.querySelectorAll('.chain-dot').forEach((dot, i) => {
-            if (j.results[i]) {
-                dot.classList.add(j.results[i].correct ? 'dot-correct' : 'dot-wrong');
-            }
-        });
-    }
+        // update dots
+        if (j.results) {
+            document.querySelectorAll('.chain-dot').forEach((dot, i) => {
+                if (j.results[i]) {
+                    dot.classList.add(j.results[i].correct ? 'dot-correct' : 'dot-wrong');
+                }
+            });
+        }
 
-    document.getElementById('rc-controls').style.display = '';
+        document.getElementById('rc-controls').style.display = '';
 
-    if (j.xp !== undefined) {
-        updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
-    }
-    if (j.new_achievements) {
-        j.new_achievements.forEach(a => showToast(`${a.icon} ${a.name}`, 'achievement', 5000));
+        if (j.xp !== undefined) {
+            updatePlayerBar({ xp: j.xp, player_level: j.player_level, points: j.total_points });
+        }
+        if (j.new_achievements) {
+            j.new_achievements.forEach(a => showToast(`${escapeHtml(a.icon)} ${escapeHtml(a.name)}`, 'achievement', 5000));
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -692,42 +738,46 @@ async function submitChainAll() {
 
 async function loadAchievements() {
     const player = getPlayer();
-    const resp = await fetch(`/api/game/achievements?player=${encodeURIComponent(player)}`);
-    const data = await resp.json();
-    const grid = document.getElementById('achievements-grid');
-    grid.innerHTML = '';
+    try {
+        const resp = await fetch(`/api/game/achievements?player=${encodeURIComponent(player)}`);
+        const data = await resp.json();
+        const grid = document.getElementById('achievements-grid');
+        grid.innerHTML = '';
 
-    if (data.ok && data.achievements) {
-        data.achievements.forEach(a => {
-            const card = document.createElement('div');
-            card.className = `achievement-card${a.unlocked ? ' unlocked' : ''}`;
-            card.innerHTML = `
-                <div class="ach-icon">${a.icon}</div>
-                <div class="ach-info">
-                    <strong>${a.name}</strong>
-                    <small>${a.desc}</small>
-                </div>
-                ${a.unlocked ? '<span class="ach-check">✓</span>' : '<span class="ach-lock">🔒</span>'}
-            `;
-            grid.appendChild(card);
-        });
-    }
-
-    // load session stats
-    if (player) {
-        const sResp = await fetch(`/api/game/session?player=${encodeURIComponent(player)}`);
-        const sData = await sResp.json();
-        const statsGrid = document.getElementById('session-stats-grid');
-        if (sData.ok) {
-            statsGrid.innerHTML = `
-                <div class="stat-card-mini"><strong>${sData.xp}</strong><small>XP</small></div>
-                <div class="stat-card-mini"><strong>${sData.level}</strong><small>المستوى</small></div>
-                <div class="stat-card-mini"><strong>${sData.total_correct}</strong><small>إجابات صحيحة</small></div>
-                <div class="stat-card-mini"><strong>${sData.total_wrong}</strong><small>إجابات خاطئة</small></div>
-                <div class="stat-card-mini"><strong>${sData.best_streak}</strong><small>أفضل سلسلة</small></div>
-                <div class="stat-card-mini"><strong>${sData.modes_played ? sData.modes_played.length : 0}</strong><small>أنماط لعبتها</small></div>
-            `;
+        if (data.ok && data.achievements) {
+            data.achievements.forEach(a => {
+                const card = document.createElement('div');
+                card.className = `achievement-card${a.unlocked ? ' unlocked' : ''}`;
+                card.innerHTML = `
+                    <div class="ach-icon">${escapeHtml(a.icon)}</div>
+                    <div class="ach-info">
+                        <strong>${escapeHtml(a.name)}</strong>
+                        <small>${escapeHtml(a.desc)}</small>
+                    </div>
+                    ${a.unlocked ? '<span class="ach-check">✓</span>' : '<span class="ach-lock">🔒</span>'}
+                `;
+                grid.appendChild(card);
+            });
         }
+
+        // load session stats
+        if (player) {
+            const sResp = await fetch(`/api/game/session?player=${encodeURIComponent(player)}`);
+            const sData = await sResp.json();
+            const statsGrid = document.getElementById('session-stats-grid');
+            if (sData.ok) {
+                statsGrid.innerHTML = `
+                    <div class="stat-card-mini"><strong>${sData.xp}</strong><small>XP</small></div>
+                    <div class="stat-card-mini"><strong>${sData.level}</strong><small>المستوى</small></div>
+                    <div class="stat-card-mini"><strong>${sData.total_correct}</strong><small>إجابات صحيحة</small></div>
+                    <div class="stat-card-mini"><strong>${sData.total_wrong}</strong><small>إجابات خاطئة</small></div>
+                    <div class="stat-card-mini"><strong>${sData.best_streak}</strong><small>أفضل سلسلة</small></div>
+                    <div class="stat-card-mini"><strong>${sData.modes_played ? sData.modes_played.length : 0}</strong><small>أنماط لعبتها</small></div>
+                `;
+            }
+        }
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
 }
 
@@ -754,35 +804,42 @@ async function filterLeaderboard(mode) {
 
 async function fetchLeaderboard(mode) {
     const url = mode ? `/api/game/leaderboard?mode=${mode}` : '/api/game/leaderboard';
-    const resp = await fetch(url);
-    const j = await resp.json();
-    const div = document.getElementById('leaderboard-content');
-    if (!j.ok) { div.textContent = 'خطأ'; return; }
-    const rows = j.leaderboard || [];
-    if (rows.length === 0) { div.innerHTML = '<p class="empty-msg">لا يوجد سجلات بعد</p>'; return; }
+    try {
+        const resp = await fetch(url);
+        const j = await resp.json();
+        const div = document.getElementById('leaderboard-content');
+        if (!j.ok) { div.textContent = 'خطأ'; return; }
+        const rows = j.leaderboard || [];
+        if (rows.length === 0) { div.innerHTML = '<p class="empty-msg">لا يوجد سجلات بعد</p>'; return; }
 
-    const modeLabels = {
-        classic: 'كلاسيكي',
-        'time-attack': 'سباق الوقت',
-        'word-explorer': 'مستكشف',
-        'pattern-master': 'أوزان',
-        'root-chain': 'سلسلة',
-    };
+        const modeLabels = {
+            classic: 'كلاسيكي',
+            'time-attack': 'سباق الوقت',
+            'word-explorer': 'مستكشف',
+            'pattern-master': 'أوزان',
+            'root-chain': 'سلسلة',
+        };
 
-    let html = '<table class="lb-table"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>النمط</th><th>المستوى</th></tr></thead><tbody>';
-    rows.slice(0, 20).forEach((r, i) => {
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-        html += `<tr>
-            <td>${medal}</td>
-            <td>${r.player || '—'}</td>
-            <td><strong>${r.score}</strong></td>
-            <td>${modeLabels[r.mode] || r.mode || '—'}</td>
-            <td>${r.level || '—'}</td>
-        </tr>`;
-    });
-    html += '</tbody></table>';
-    div.innerHTML = html;
+        let html = '<table class="lb-table"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>النمط</th><th>المستوى</th></tr></thead><tbody>';
+        rows.slice(0, 20).forEach((r, i) => {
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+            html += `<tr>
+                <td>${medal}</td>
+                <td>${escapeHtml(r.player) || '—'}</td>
+                <td><strong>${r.score}</strong></td>
+                <td>${escapeHtml(modeLabels[r.mode] || r.mode) || '—'}</td>
+                <td>${escapeHtml(r.level) || '—'}</td>
+            </tr>`;
+        });
+        html += '</tbody></table>';
+        div.innerHTML = html;
+    } catch (e) {
+        showToast('حدث خطأ في الاتصال بالخادم', 'error');
+    }
 }
 
 // ── Initial setup ───────────────────────────────────────────
-document.getElementById('player').addEventListener('change', loadSession);
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('player').addEventListener('change', loadSession);
+    loadSession();
+});

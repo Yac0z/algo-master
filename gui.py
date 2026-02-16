@@ -17,7 +17,7 @@ Usage :
 import os
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox
 
 from avl_tree import AVLTree
 from hash_table import HashTable, Scheme

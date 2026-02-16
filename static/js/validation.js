@@ -13,7 +13,7 @@ async function identifyWord() {
     if (result.found) {
         const resultsHtml = result.results.map(r => `
             <div class="derivation-item">
-                جذر: ${r.root}<br>وزن: ${r.scheme}
+                جذر: ${escapeHtml(r.root)}<br>وزن: ${escapeHtml(r.scheme)}
             </div>
         `).join('');
         resultDiv.innerHTML = `
@@ -23,6 +23,6 @@ async function identifyWord() {
             </div>
         `;
     } else {
-        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${result.message}</div></div>`;
+        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${escapeHtml(result.message)}</div></div>`;
     }
 }

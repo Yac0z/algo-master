@@ -19,7 +19,6 @@ class Scheme:
 
     Attributs :
       - name        : nom du schème (ex. "فاعل")
-      - pattern     : représentation abstraite (positions des lettres-racine)
       - description : description textuelle du schème
       - category    : catégorie grammaticale du résultat (nom, verbe, adjectif…)
     """

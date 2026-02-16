@@ -16,7 +16,7 @@ async function searchRoot() {
         if (result.derived_details && result.derived_details.length > 0) {
             derivsHtml = '<div class="derivations-list">' +
                 result.derived_details.map(d =>
-                    `<div class="derivation-item">${d.word}<span class="freq-badge">×${d.frequency}</span></div>`
+                    `<div class="derivation-item">${escapeHtml(d.word)}<span class="freq-badge">×${d.frequency}</span></div>`
                 ).join('') +
                 '</div>';
         } else {
@@ -24,7 +24,7 @@ async function searchRoot() {
         }
         resultDiv.innerHTML = `
             <div class="result success">
-                <div class="result-title">✓ الجذر: ${result.root}</div>
+                <div class="result-title">✓ الجذر: ${escapeHtml(result.root)}</div>
                 <div class="result-content">
                     عدد المشتقات المحفوظة: ${result.derivations_count}
                     ${derivsHtml}
@@ -32,7 +32,7 @@ async function searchRoot() {
             </div>
         `;
     } else {
-        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${result.message}</div></div>`;
+        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${escapeHtml(result.message)}</div></div>`;
     }
 }
 
@@ -47,13 +47,13 @@ async function searchScheme() {
     if (result.found) {
         resultDiv.innerHTML = `
             <div class="result success">
-                <div class="result-title">✓ الوزن: ${result.name}</div>
+                <div class="result-title">✓ الوزن: ${escapeHtml(result.name)}</div>
                 <div class="result-content">
-                    الفئة: ${result.category}
+                    الفئة: ${escapeHtml(result.category)}
                 </div>
             </div>
         `;
     } else {
-        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${result.message}</div></div>`;
+        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${escapeHtml(result.message)}</div></div>`;
     }
 }

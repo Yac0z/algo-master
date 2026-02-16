@@ -204,8 +204,8 @@ class AVLTree:
             # Nœud avec deux enfants : trouver le successeur inordre
             successor = self._min_node(node.right)
             node.root_word = successor.root_word
-            node.derived_words = successor.derived_words
-            node.frequency = successor.frequency
+            node.derived_words = list(successor.derived_words)
+            node.frequency = dict(successor.frequency)
             node.right = self._delete_rec(node.right, successor.root_word)
 
         return self._rebalance(node)

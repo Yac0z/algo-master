@@ -6,7 +6,7 @@
  * Generate a derived word from a root + scheme pair.
  */
 async function generateWord() {
-    const root   = document.getElementById('gen-root').value;
+    const root = document.getElementById('gen-root').value;
     const scheme = document.getElementById('gen-scheme').value;
     const result = await apiCall('/api/generate-word', 'POST', { root, scheme });
 
@@ -16,11 +16,11 @@ async function generateWord() {
             <div class="result success">
                 <div class="result-title">✓ الكلمة المشتقة:</div>
                 <div style="font-size:1.5em;color:var(--primary);font-weight:bold;margin-top:10px;">
-                    ${result.result}
+                    ${escapeHtml(result.result)}
                 </div>
             </div>
         `;
     } else {
-        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${result.message}</div></div>`;
+        resultDiv.innerHTML = `<div class="result error"><div class="result-content">${escapeHtml(result.message)}</div></div>`;
     }
 }

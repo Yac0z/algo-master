@@ -3,6 +3,18 @@
    ============================================================ */
 
 /**
+ * Escape HTML special characters to prevent XSS.
+ * @param {string} str - The string to escape
+ * @returns {string}
+ */
+function escapeHtml(str) {
+    if (str == null) return '';
+    const div = document.createElement('div');
+    div.appendChild(document.createTextNode(String(str)));
+    return div.innerHTML;
+}
+
+/**
  * Generic API call helper.
  * @param {string}  endpoint  - URL path
  * @param {string}  method    - HTTP method (default GET)
@@ -44,8 +56,9 @@ function showTab(tabName) {
  */
 async function loadStats() {
     const data = await apiCall('/api/stats');
-    document.getElementById('stat-roots').textContent     = data.roots_count || 0;
-    document.getElementById('stat-schemes').textContent    = data.schemes_count || 0;
+    if (data.error) return;
+    document.getElementById('stat-roots').textContent = data.roots_count || 0;
+    document.getElementById('stat-schemes').textContent = data.schemes_count || 0;
     document.getElementById('stat-derivations').textContent = data.possible_derivations || 0;
 }
 
@@ -60,4 +73,6 @@ function showMessage(selector, success, text) {
     if (!el) return;
     el.className = `message ${success ? 'success' : 'error'} show`;
     el.textContent = text;
+    // Auto-hide after 5 seconds
+    setTimeout(() => { el.classList.remove('show'); }, 5000);
 }

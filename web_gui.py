@@ -11,11 +11,15 @@ Usage:
 import os
 import random
 import json
+import re
 import time
+import logging
 from flask import Flask, render_template, request, jsonify
 from avl_tree import AVLTree
 from hash_table import HashTable, Scheme
 from morphology import MorphologyEngine, strip_tashkeel
+
+logger = logging.getLogger(__name__)
 
 # Configuration
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +28,13 @@ SCHEMES_FILE = os.path.join(BASE_DIR, "data", "schemes.txt")
 
 # Initialize Flask app
 app = Flask(__name__)
-app.config['JSON_AS_ASCII'] = False  # Support Arabic in JSON
+app.json.ensure_ascii = False  # Support Arabic in JSON
+
+# Initialize game cache once at startup
+app._game_cache = {}
+
+# Cache expiry time (seconds) — entries older than this are cleaned up
+GAME_CACHE_TTL = 3600  # 1 hour
 
 # Initialize data structures
 tree = AVLTree()
@@ -45,12 +55,12 @@ def _rewrite_roots_file():
     try:
         roots = tree.get_all_roots()
         with open(ROOTS_FILE, 'w', encoding='utf-8') as f:
-            f.write('# Fichier de racines arabes trilitères\n')
-            f.write('# Une racine par ligne\n')
+            # f.write('# Fichier de racines arabes trilitères\n')
+            # f.write('# Une racine par ligne\n')
             for r in roots:
                 f.write(r + '\n')
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"Failed to rewrite roots file: {e}")
 
 
 def _rewrite_schemes_file():
@@ -66,8 +76,8 @@ def _rewrite_schemes_file():
             f.write('#\n')
             for s in schemes:
                 f.write(f'{s.name}|{s.description}|{s.category}\n')
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"Failed to rewrite schemes file: {e}")
 
 
 def ensure_engine():
@@ -96,18 +106,70 @@ def save_leaderboard(board):
         os.makedirs(os.path.dirname(LEADERBOARD_FILE), exist_ok=True)
         with open(LEADERBOARD_FILE, 'w', encoding='utf-8') as f:
             json.dump(board, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"Failed to save leaderboard: {e}")
+
+
+def _sanitize_player_name(name: str) -> str:
+    """Sanitize player name to prevent stored XSS."""
+    # Strip HTML tags and limit length
+    clean = re.sub(r'<[^>]*>', '', name)
+    return clean[:50].strip()
+
+
+def _record_leaderboard(player: str, score: int, mode: str = 'classic', level: str = 'easy', **extra):
+    """Record a leaderboard entry (deduplicates the save pattern)."""
+    if not player or score <= 0:
+        return
+    board = load_leaderboard()
+    entry = {
+        'player': _sanitize_player_name(player),
+        'score': score,
+        'mode': mode,
+        'when': int(time.time()),
+        **extra,
+    }
+    if level:
+        entry['level'] = level
+    board.append(entry)
+    board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
+    save_leaderboard(board)
+
+
+def _is_arabic(text: str) -> bool:
+    """Check if all characters in text are Arabic letters."""
+    return bool(text) and all('\u0600' <= c <= '\u06FF' or '\u0750' <= c <= '\u077F' for c in text)
+
+
+def _cleanup_game_cache():
+    """Remove expired entries from the game cache."""
+    now = time.time()
+    expired = [k for k, v in app._game_cache.items()
+               if now - v.get('created', 0) > GAME_CACHE_TTL]
+    for k in expired:
+        app._game_cache.pop(k, None)
+
+
+# Cached candidates for game questions
+_candidates_cache = None
+_candidates_cache_time = 0
+CANDIDATES_CACHE_TTL = 60  # seconds
 
 
 def _get_candidates():
-    """Build list of (root_word, derivations) for game questions."""
+    """Build list of (root_word, derivations) for game questions. Cached."""
+    global _candidates_cache, _candidates_cache_time
+    now = time.time()
+    if _candidates_cache is not None and (now - _candidates_cache_time) < CANDIDATES_CACHE_TTL:
+        return _candidates_cache
     nodes = [n for n in tree.inorder()]
     candidates = []
     for n in nodes:
         derivs = engine.generate_all_derivatives(n.root_word)
         if derivs:
             candidates.append((n.root_word, derivs))
+    _candidates_cache = candidates
+    _candidates_cache_time = now
     return candidates
 
 
@@ -445,7 +507,7 @@ def get_schemes():
 @app.route('/api/search-root', methods=['POST'])
 def search_root():
     """Search for a root."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     root_word = data.get('root', '').strip()
     
     if not root_word:
@@ -471,7 +533,7 @@ def search_root():
 @app.route('/api/search-scheme', methods=['POST'])
 def search_scheme():
     """Search for a scheme."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     scheme_name = data.get('scheme', '').strip()
     
     if not scheme_name:
@@ -490,7 +552,7 @@ def search_scheme():
 @app.route('/api/generate-word', methods=['POST'])
 def generate_word():
     """Generate a word from root and scheme."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     root = data.get('root', '').strip()
     scheme = data.get('scheme', '').strip()
     
@@ -505,7 +567,7 @@ def generate_word():
 @app.route('/api/identify-word', methods=['POST'])
 def identify_word():
     """Identify word roots and schemes."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     word = data.get('word', '').strip()
     
     if not word:
@@ -523,7 +585,8 @@ def identify_word():
 @app.route('/api/add-root', methods=['POST'])
 def add_root():
     """Add a new root."""
-    data = request.get_json()
+    global _candidates_cache
+    data = request.get_json(silent=True) or {}
     root = data.get('root', '').strip()
     
     if not root:
@@ -533,23 +596,29 @@ def add_root():
     if len(root_clean) != 3:
         return jsonify({'success': False, 'message': 'الجذر يجب أن يكون ثلاثي الأحرف'})
     
+    if not _is_arabic(root_clean):
+        return jsonify({'success': False, 'message': 'الجذر يجب أن يحتوي على أحرف عربية فقط'})
+    
     if tree.insert(root_clean):
+        _candidates_cache = None  # invalidate cache
         # Persist to file
         try:
             with open(ROOTS_FILE, 'a', encoding='utf-8') as f:
                 f.write(root_clean + '\n')
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error(f"Failed to append root to file: {e}")
         return jsonify({'success': True, 'message': f'تمت إضافة الجذر "{root_clean}"'})
     return jsonify({'success': False, 'message': f'الجذر "{root_clean}" موجود مسبقًا'})
 
 @app.route('/api/delete-root', methods=['POST'])
 def delete_root():
     """Delete a root and persist to file."""
-    data = request.get_json()
+    global _candidates_cache
+    data = request.get_json(silent=True) or {}
     root = data.get('root', '').strip()
     
     if tree.delete(root):
+        _candidates_cache = None  # invalidate cache
         _rewrite_roots_file()
         return jsonify({'success': True, 'message': f'تم حذف الجذر "{root}"'})
     return jsonify({'success': False, 'message': f'الجذر "{root}" غير موجود'})
@@ -558,11 +627,13 @@ def delete_root():
 @app.route('/api/delete-scheme', methods=['POST'])
 def delete_scheme():
     """Delete a scheme and persist to file."""
-    data = request.get_json()
+    global _candidates_cache
+    data = request.get_json(silent=True) or {}
     name = data.get('name', '').strip()
     if not name:
         return jsonify({'success': False, 'message': 'أدخل اسم الوزن'})
     if table.delete(name):
+        _candidates_cache = None  # invalidate cache
         _rewrite_schemes_file()
         return jsonify({'success': True, 'message': f'تم حذف الوزن "{name}"'})
     return jsonify({'success': False, 'message': f'الوزن "{name}" غير موجود'})
@@ -571,7 +642,7 @@ def delete_scheme():
 @app.route('/api/delete-derived', methods=['POST'])
 def delete_derived():
     """Delete a derived word from a root node."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     root_word = data.get('root', '').strip()
     derived_word = data.get('derived', '').strip()
     if not root_word or not derived_word:
@@ -588,22 +659,26 @@ def delete_derived():
 @app.route('/api/add-scheme', methods=['POST'])
 def add_scheme():
     """Add a new scheme."""
-    data = request.get_json()
+    global _candidates_cache
+    data = request.get_json(silent=True) or {}
     name = data.get('name', '').strip()
-    desc = data.get('description', '').strip()
-    category = data.get('category', 'noun')
+    desc = data.get('description', '').strip().replace('|', '—')  # sanitize pipe chars
+    category = data.get('category', 'noun').replace('|', '—')
     
     if not name:
         return jsonify({'success': False, 'message': 'أدخل اسم الوزن'})
     
+    name = name.replace('|', '—')  # sanitize pipe in name too
+    
     scheme = Scheme(name, desc, category)
     if table.insert(name, scheme):
+        _candidates_cache = None  # invalidate cache
         # Persist to file
         try:
             with open(SCHEMES_FILE, 'a', encoding='utf-8') as f:
                 f.write(f'{name}|{desc}|{category}\n')
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error(f"Failed to append scheme to file: {e}")
         return jsonify({'success': True, 'message': f'تمت إضافة الوزن "{name}"'})
     return jsonify({'success': False, 'message': f'الوزن "{name}" موجود مسبقًا'})
 
@@ -628,6 +703,7 @@ def game_page():
 def game_question():
     """Return a single question (pick derived word for a root)."""
     ensure_engine()
+    _cleanup_game_cache()  # periodic cleanup
     level = request.args.get('level', 'easy')
     q = _generate_question_for_level(level)
     if not q:
@@ -638,9 +714,7 @@ def game_question():
     answer = q.pop('answer', None)
     q['id'] = qid
     q['level'] = level
-    # store temporary answers in-memory (simple cache)
-    if not hasattr(app, '_game_cache'):
-        app._game_cache = {}
+    # store temporary answers in-memory
     app._game_cache[qid] = {'answer': answer, 'created': time.time()}
     return jsonify({'ok': True, 'question': q})
 
@@ -649,7 +723,7 @@ def game_question():
 def game_validate():
     """Validate the chosen answer for a question."""
     ensure_engine()
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     qid = data.get('id')
     choice = data.get('choice', '').strip()
     player = data.get('player', '').strip()
@@ -657,16 +731,14 @@ def game_validate():
     level = data.get('level', 'easy')
     mode = data.get('mode', 'classic')
 
-    # check cache
-    cache = getattr(app, '_game_cache', {})
-    if not qid or qid not in cache:
-        # fallback: validate by recomputing
-        root = data.get('root', '').strip()
-        derivs = engine.generate_all_derivatives(root)
-        valid = any(w == choice for _, w in derivs)
-        return jsonify({'ok': True, 'valid': valid})
+    # check cache — use get instead of pop to avoid race on double-submit
+    if not qid or qid not in app._game_cache:
+        # question expired or double-submit — reject gracefully
+        return jsonify({'ok': True, 'valid': False, 'points': 0,
+                        'correct_answer': None, 'streak': 0,
+                        'message': 'Question expired or already answered'})
 
-    entry = cache.pop(qid)
+    entry = app._game_cache.pop(qid)
     correct = entry.get('answer')
     valid = (choice == correct)
 
@@ -699,19 +771,7 @@ def game_validate():
         })
 
     # persist to leaderboard if player provided
-    if player:
-        board = load_leaderboard()
-        entry_rec = {
-            'player': player,
-            'score': points,
-            'time': time_taken,
-            'level': level,
-            'mode': mode,
-            'when': int(time.time()),
-        }
-        board.append(entry_rec)
-        board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
-        save_leaderboard(board)
+    _record_leaderboard(player, points, mode=mode, level=level, time=time_taken)
 
     result = {
         'ok': True,
@@ -746,8 +806,6 @@ def time_attack_start():
     if not batch:
         return jsonify({'ok': False, 'message': 'No questions available'})
     # cache all answers
-    if not hasattr(app, '_game_cache'):
-        app._game_cache = {}
     questions_out = []
     for q in batch:
         qid = f"ta:{int(time.time()*1000)}:{random.randint(1000,9999)}"
@@ -763,20 +821,19 @@ def time_attack_start():
 def time_attack_finish():
     """Finish a time-attack round and record results."""
     ensure_engine()
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     player = data.get('player', '').strip()
     answers = data.get('answers', [])  # [{id, choice, time}]
     level = data.get('level', 'easy')
     total_points = 0
     correct_count = 0
-    cache = getattr(app, '_game_cache', {})
 
     for ans in answers:
         qid = ans.get('id')
         choice = ans.get('choice', '').strip()
         t = float(ans.get('time', 0))
-        if qid in cache:
-            entry = cache.pop(qid)
+        if qid in app._game_cache:
+            entry = app._game_cache.pop(qid)
             if choice == entry.get('answer'):
                 correct_count += 1
                 total_points += _compute_points(level, t, correct_count)
@@ -792,16 +849,8 @@ def time_attack_finish():
             'mode': 'time-attack', 'score': total_points,
         })
 
-    if player:
-        board = load_leaderboard()
-        board.append({
-            'player': player, 'score': total_points,
-            'level': level, 'mode': 'time-attack',
-            'correct': correct_count, 'total': len(answers),
-            'when': int(time.time()),
-        })
-        board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
-        save_leaderboard(board)
+    _record_leaderboard(player, total_points, mode='time-attack', level=level,
+                        correct=correct_count, total=len(answers))
 
     result = {
         'ok': True, 'total_points': total_points,
@@ -827,8 +876,6 @@ def word_explorer_start():
     cid = f"we:{int(time.time()*1000)}:{random.randint(1000,9999)}"
     valid_words = challenge.pop('valid_words')
     challenge['id'] = cid
-    if not hasattr(app, '_game_cache'):
-        app._game_cache = {}
     app._game_cache[cid] = {'valid_words': valid_words, 'created': time.time()}
     return jsonify({'ok': True, 'challenge': challenge})
 
@@ -836,13 +883,12 @@ def word_explorer_start():
 @app.route('/api/game/word-explorer/guess', methods=['POST'])
 def word_explorer_guess():
     """Check a single guessed word in word-explorer."""
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     cid = data.get('id')
     guess = data.get('guess', '').strip()
-    cache = getattr(app, '_game_cache', {})
-    if cid not in cache:
+    if cid not in app._game_cache:
         return jsonify({'ok': False, 'message': 'Session expired'})
-    valid = cache[cid].get('valid_words', [])
+    valid = app._game_cache[cid].get('valid_words', [])
     found = guess in valid
     return jsonify({'ok': True, 'found': found, 'word': guess})
 
@@ -850,12 +896,11 @@ def word_explorer_guess():
 @app.route('/api/game/word-explorer/finish', methods=['POST'])
 def word_explorer_finish():
     """Finish word-explorer and score."""
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     cid = data.get('id')
     found_words = data.get('found_words', [])
     player = data.get('player', '').strip()
-    cache = getattr(app, '_game_cache', {})
-    entry = cache.pop(cid, None)
+    entry = app._game_cache.pop(cid, None)
     if not entry:
         return jsonify({'ok': False, 'message': 'Session expired'})
     valid = entry.get('valid_words', [])
@@ -873,16 +918,8 @@ def word_explorer_finish():
             'mode': 'word-explorer', 'explorer_complete': all_found,
         })
 
-    if player and total_points > 0:
-        board = load_leaderboard()
-        board.append({
-            'player': player, 'score': total_points,
-            'mode': 'word-explorer',
-            'correct': len(correct), 'total': len(valid),
-            'when': int(time.time()),
-        })
-        board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
-        save_leaderboard(board)
+    _record_leaderboard(player, total_points, mode='word-explorer',
+                        correct=len(correct), total=len(valid))
 
     result = {
         'ok': True, 'total_points': total_points,
@@ -909,8 +946,6 @@ def pattern_master_start():
     cid = f"pm:{int(time.time()*1000)}:{random.randint(1000,9999)}"
     answer_map = challenge.pop('answer_map')
     challenge['id'] = cid
-    if not hasattr(app, '_game_cache'):
-        app._game_cache = {}
     app._game_cache[cid] = {'answer_map': answer_map, 'created': time.time()}
     return jsonify({'ok': True, 'challenge': challenge})
 
@@ -918,12 +953,11 @@ def pattern_master_start():
 @app.route('/api/game/pattern-master/submit', methods=['POST'])
 def pattern_master_submit():
     """Submit pattern-master answers: {id, matches: {word: scheme}}."""
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     cid = data.get('id')
     matches = data.get('matches', {})
     player = data.get('player', '').strip()
-    cache = getattr(app, '_game_cache', {})
-    entry = cache.pop(cid, None)
+    entry = app._game_cache.pop(cid, None)
     if not entry:
         return jsonify({'ok': False, 'message': 'Session expired'})
     answer_map = entry.get('answer_map', {})
@@ -942,16 +976,8 @@ def pattern_master_submit():
             'mode': 'pattern-master', 'pattern_perfect': perfect,
         })
 
-    if player and total_points > 0:
-        board = load_leaderboard()
-        board.append({
-            'player': player, 'score': total_points,
-            'mode': 'pattern-master',
-            'correct': correct, 'total': total,
-            'when': int(time.time()),
-        })
-        board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
-        save_leaderboard(board)
+    _record_leaderboard(player, total_points, mode='pattern-master',
+                        correct=correct, total=total)
 
     result = {
         'ok': True, 'total_points': total_points,
@@ -986,8 +1012,6 @@ def root_chain_start():
         answers.append(ans)
         steps_out.append(step)
     challenge['steps'] = steps_out
-    if not hasattr(app, '_game_cache'):
-        app._game_cache = {}
     app._game_cache[cid] = {'answers': answers, 'created': time.time()}
     return jsonify({'ok': True, 'challenge': challenge})
 
@@ -995,12 +1019,11 @@ def root_chain_start():
 @app.route('/api/game/root-chain/submit', methods=['POST'])
 def root_chain_submit():
     """Submit root-chain answers: {id, answers: [str]}."""
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     cid = data.get('id')
     user_answers = data.get('answers', [])
     player = data.get('player', '').strip()
-    cache = getattr(app, '_game_cache', {})
-    entry = cache.pop(cid, None)
+    entry = app._game_cache.pop(cid, None)
     if not entry:
         return jsonify({'ok': False, 'message': 'Session expired'})
     correct_answers = entry.get('answers', [])
@@ -1024,16 +1047,8 @@ def root_chain_submit():
             'mode': 'root-chain', 'chain_complete': all_correct,
         })
 
-    if player and total_points > 0:
-        board = load_leaderboard()
-        board.append({
-            'player': player, 'score': total_points,
-            'mode': 'root-chain',
-            'correct': correct, 'total': total,
-            'when': int(time.time()),
-        })
-        board = sorted(board, key=lambda x: x.get('score', 0), reverse=True)[:50]
-        save_leaderboard(board)
+    _record_leaderboard(player, total_points, mode='root-chain',
+                        correct=correct, total=total)
 
     result_data = {
         'ok': True, 'total_points': total_points,

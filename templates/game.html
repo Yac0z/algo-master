@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>لعبة الاشتقاق — Morphology Game</title>
     <link rel="stylesheet" href="/static/game.css">
 </head>
+
 <body>
     <header>
         <h1>🎮 لعبة الاشتقاق العربي</h1>
@@ -28,8 +30,10 @@
             </div>
             <div class="player-stats">
                 <div class="stat-pill"><span class="stat-icon">⭐</span> XP: <span id="xp-display">0</span></div>
-                <div class="stat-pill"><span class="stat-icon">📊</span> المستوى: <span id="level-display">1</span></div>
-                <div class="stat-pill streak-pill"><span class="stat-icon">🔥</span> السلسلة: <span id="streak-display">0</span></div>
+                <div class="stat-pill"><span class="stat-icon">📊</span> المستوى: <span id="level-display">1</span>
+                </div>
+                <div class="stat-pill streak-pill"><span class="stat-icon">🔥</span> السلسلة: <span
+                        id="streak-display">0</span></div>
                 <div class="stat-pill"><span class="stat-icon">🏆</span> النقاط: <span id="score-display">0</span></div>
             </div>
         </div>
@@ -211,10 +215,14 @@
             <div class="leaderboard-filters">
                 <button class="lb-filter active" data-mode="" onclick="filterLeaderboard('')">الكل</button>
                 <button class="lb-filter" data-mode="classic" onclick="filterLeaderboard('classic')">كلاسيكي</button>
-                <button class="lb-filter" data-mode="time-attack" onclick="filterLeaderboard('time-attack')">سباق الوقت</button>
-                <button class="lb-filter" data-mode="word-explorer" onclick="filterLeaderboard('word-explorer')">مستكشف</button>
-                <button class="lb-filter" data-mode="pattern-master" onclick="filterLeaderboard('pattern-master')">أوزان</button>
-                <button class="lb-filter" data-mode="root-chain" onclick="filterLeaderboard('root-chain')">سلسلة</button>
+                <button class="lb-filter" data-mode="time-attack" onclick="filterLeaderboard('time-attack')">سباق
+                    الوقت</button>
+                <button class="lb-filter" data-mode="word-explorer"
+                    onclick="filterLeaderboard('word-explorer')">مستكشف</button>
+                <button class="lb-filter" data-mode="pattern-master"
+                    onclick="filterLeaderboard('pattern-master')">أوزان</button>
+                <button class="lb-filter" data-mode="root-chain"
+                    onclick="filterLeaderboard('root-chain')">سلسلة</button>
             </div>
             <div id="leaderboard-content" class="leaderboard-content"></div>
         </div>
@@ -228,6 +236,8 @@
         <small>مبني على محرك الاشتقاق الموجود في المشروع | <a href="/" style="color:#aaa">الصفحة الرئيسية</a></small>
     </footer>
 
+    <script src="/static/js/utils.js"></script>
     <script src="/static/game.js"></script>
 </body>
+
 </html>

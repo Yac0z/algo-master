@@ -1,5 +1,3 @@
-# Fichier de racines arabes trilitères
-# Une racine par ligne
 كتب
 قرأ
 علم

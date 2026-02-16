@@ -19,9 +19,9 @@ async function addRoot() {
 }
 
 async function addScheme() {
-    const name        = document.getElementById('add-scheme-name').value;
+    const name = document.getElementById('add-scheme-name').value;
     const description = document.getElementById('add-scheme-desc').value;
-    const category    = document.getElementById('add-scheme-cat').value;
+    const category = document.getElementById('add-scheme-cat').value;
     const result = await apiCall('/api/add-scheme', 'POST', { name, description, category });
 
     if (result.success) {
@@ -39,6 +39,7 @@ async function addScheme() {
 async function deleteRoot() {
     const root = document.getElementById('del-root').value.trim();
     if (!root) { showMessage('#del-root-msg', false, 'أدخل الجذر'); return; }
+    if (!confirm(`هل أنت متأكد من حذف الجذر "${root}"؟`)) return;
     const result = await apiCall('/api/delete-root', 'POST', { root });
 
     if (result.success) {
@@ -55,6 +56,7 @@ async function deleteRoot() {
 async function deleteScheme() {
     const name = document.getElementById('del-scheme').value.trim();
     if (!name) { showMessage('#del-scheme-msg', false, 'أدخل اسم الوزن'); return; }
+    if (!confirm(`هل أنت متأكد من حذف الوزن "${name}"؟`)) return;
     const result = await apiCall('/api/delete-scheme', 'POST', { name });
 
     if (result.success) {
@@ -69,12 +71,13 @@ async function deleteScheme() {
 /* ---- Delete derived word ---- */
 
 async function deleteDerived() {
-    const root    = document.getElementById('del-derived-root').value.trim();
+    const root = document.getElementById('del-derived-root').value.trim();
     const derived = document.getElementById('del-derived-word').value.trim();
     if (!root || !derived) {
         showMessage('#del-derived-msg', false, 'أدخل الجذر والمشتق');
         return;
     }
+    if (!confirm(`هل أنت متأكد من حذف المشتق "${derived}"؟`)) return;
     const result = await apiCall('/api/delete-derived', 'POST', { root, derived });
 
     if (result.success) {
