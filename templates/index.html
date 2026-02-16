@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محرك البحث الصرفي العربي</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+</head>
+<body>
+    <!-- ===== Header ===== -->
+    <header>
+        <h1>محرك البحث الصرفي ومولد الاشتقاق العربي</h1>
+        <p>Moteur de Recherche Morphologique Arabe</p>
+    </header>
+
+    <div class="container">
+        <!-- ===== Statistics ===== -->
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-value" id="stat-roots">0</div>
+                <div class="stat-label">الجذور العربية</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="stat-schemes">0</div>
+                <div class="stat-label">الأوزان الصرفية</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="stat-derivations">0</div>
+                <div class="stat-label">الاشتقاقات الممكنة</div>
+            </div>
+        </div>
+
+        <!-- ===== Navigation ===== -->
+        <nav>
+            <button class="nav-btn active" data-tab="search">🔍 البحث</button>
+            <button class="nav-btn" data-tab="generation">✏️ الاشتقاق</button>
+            <button class="nav-btn" data-tab="validation">✔️ التحقق</button>
+            <button class="nav-btn" data-tab="manage">⚙️ الإدارة</button>
+            <button class="nav-btn" data-tab="browse">📚 الاستعراض</button>
+        </nav>
+
+        <!-- ===== Tab: Search ===== -->
+        <div id="search" class="tab-content active">
+            <h2>🔍 البحث والاستكشاف</h2>
+
+            <div class="two-column">
+                <div>
+                    <h3>البحث عن جذر</h3>
+                    <div class="form-group">
+                        <label for="search-root">أدخل الجذر:</label>
+                        <input type="text" id="search-root" placeholder="مثال: كتب" dir="rtl">
+                    </div>
+                    <button onclick="searchRoot()">بحث</button>
+                    <div id="search-root-result"></div>
+                </div>
+
+                <div>
+                    <h3>البحث عن وزن</h3>
+                    <div class="form-group">
+                        <label for="search-scheme">أدخل الوزن:</label>
+                        <input type="text" id="search-scheme" placeholder="مثال: فاعل" dir="rtl">
+                    </div>
+                    <button onclick="searchScheme()">بحث</button>
+                    <div id="search-scheme-result"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Tab: Generation ===== -->
+        <div id="generation" class="tab-content">
+            <h2>✏️ اشتقاق الكلمات</h2>
+
+            <div class="form-group">
+                <label for="gen-root">الجذر:</label>
+                <input type="text" id="gen-root" placeholder="مثال: كتب" dir="rtl">
+            </div>
+            <div class="form-group">
+                <label for="gen-scheme">الوزن:</label>
+                <input type="text" id="gen-scheme" placeholder="مثال: فاعل" dir="rtl">
+            </div>
+            <button onclick="generateWord()">اشتق الكلمة</button>
+            <div id="generation-result"></div>
+        </div>
+
+        <!-- ===== Tab: Validation ===== -->
+        <div id="validation" class="tab-content">
+            <h2>✔️ التحقق والتحليل</h2>
+
+            <div class="form-group">
+                <label for="validate-word">أدخل كلمة للتحليل:</label>
+                <input type="text" id="validate-word" placeholder="مثال: كاتب" dir="rtl">
+            </div>
+            <button onclick="identifyWord()">حلل الكلمة</button>
+            <div id="validation-result"></div>
+        </div>
+
+        <!-- ===== Tab: Manage ===== -->
+        <div id="manage" class="tab-content">
+            <h2>⚙️ إدارة البيانات</h2>
+
+            <!-- Add section -->
+            <h3 style="margin-bottom:15px;">➕ الإضافة</h3>
+            <div class="two-column">
+                <div>
+                    <h3>إضافة جذر جديد</h3>
+                    <div class="form-group">
+                        <label for="add-root">الجذر (3 أحرف):</label>
+                        <input type="text" id="add-root" placeholder="مثال: درس" dir="rtl" maxlength="3">
+                    </div>
+                    <button onclick="addRoot()">إضافة</button>
+                    <div id="add-root-msg" class="message"></div>
+                </div>
+
+                <div>
+                    <h3>إضافة وزن جديد</h3>
+                    <div class="form-group">
+                        <label for="add-scheme-name">اسم الوزن:</label>
+                        <input type="text" id="add-scheme-name" placeholder="مثال: فاعل" dir="rtl">
+                    </div>
+                    <div class="form-group">
+                        <label for="add-scheme-desc">الوصف:</label>
+                        <input type="text" id="add-scheme-desc" placeholder="وصف الوزن" dir="rtl">
+                    </div>
+                    <div class="form-group">
+                        <label for="add-scheme-cat">الفئة:</label>
+                        <select id="add-scheme-cat">
+                            <option value="noun">اسم</option>
+                            <option value="verb">فعل</option>
+                            <option value="adjective">صفة</option>
+                        </select>
+                    </div>
+                    <button onclick="addScheme()">إضافة</button>
+                    <div id="add-scheme-msg" class="message"></div>
+                </div>
+            </div>
+
+            <hr style="margin:30px 0;border:none;border-top:1px solid #ecf0f1;">
+
+            <!-- Delete section -->
+            <h3 style="margin-bottom:15px;">🗑️ الحذف</h3>
+            <div class="two-column">
+                <div>
+                    <h3>حذف جذر</h3>
+                    <div class="form-group">
+                        <label for="del-root">الجذر:</label>
+                        <input type="text" id="del-root" placeholder="مثال: درس" dir="rtl" maxlength="3">
+                    </div>
+                    <button class="danger" onclick="deleteRoot()">حذف الجذر</button>
+                    <div id="del-root-msg" class="message"></div>
+                </div>
+
+                <div>
+                    <h3>حذف وزن</h3>
+                    <div class="form-group">
+                        <label for="del-scheme">اسم الوزن:</label>
+                        <input type="text" id="del-scheme" placeholder="مثال: فاعل" dir="rtl">
+                    </div>
+                    <button class="danger" onclick="deleteScheme()">حذف الوزن</button>
+                    <div id="del-scheme-msg" class="message"></div>
+                </div>
+            </div>
+
+            <div style="margin-top:20px;">
+                <h3>حذف مشتق من جذر</h3>
+                <div class="two-column">
+                    <div class="form-group">
+                        <label for="del-derived-root">الجذر:</label>
+                        <input type="text" id="del-derived-root" placeholder="مثال: كتب" dir="rtl" maxlength="3">
+                    </div>
+                    <div class="form-group">
+                        <label for="del-derived-word">المشتق:</label>
+                        <input type="text" id="del-derived-word" placeholder="مثال: كاتب" dir="rtl">
+                    </div>
+                </div>
+                <button class="danger" onclick="deleteDerived()">حذف المشتق</button>
+                <div id="del-derived-msg" class="message"></div>
+            </div>
+        </div>
+
+        <!-- ===== Tab: Browse ===== -->
+        <div id="browse" class="tab-content">
+            <h2>📚 الاستعراض</h2>
+
+            <div style="margin-bottom:20px;">
+                <button onclick="showAllRoots()">عرض كل الجذور</button>
+                <button onclick="showAllSchemes()">عرض كل الأوزان</button>
+            </div>
+            <div id="browse-result"></div>
+        </div>
+    </div>
+
+    <!-- ===== Footer ===== -->
+    <footer>
+        <p>محرك البحث الصرفي ومولد الاشتقاق العربي | جامعة — GLSI 1ING</p>
+    </footer>
+
+    <!-- ===== Scripts (order matters: utils first, then features, then bootstrap) ===== -->
+    <script src="/static/js/utils.js"></script>
+    <script src="/static/js/search.js"></script>
+    <script src="/static/js/generation.js"></script>
+    <script src="/static/js/validation.js"></script>
+    <script src="/static/js/manage.js"></script>
+    <script src="/static/js/browse.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

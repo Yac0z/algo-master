@@ -1,0 +1,28 @@
+# Fichier des schèmes morphologiques arabes
+# Format : nom_schème|description|catégorie
+#
+# Les lettres ف (fa), ع (ain), ل (lam) servent de marqueurs
+# pour les 1ère, 2ème et 3ème lettres de la racine trilitère.
+#
+فَعَلَ|Forme verbale de base (passé)|verbe
+فَعِلَ|Forme verbale (passé, variante kasra)|verbe
+فَعُلَ|Forme verbale (passé, variante damma)|verbe
+يَفْعَلُ|Forme verbale (présent/inaccompli)|verbe
+يَفْعِلُ|Forme verbale (présent, variante kasra)|verbe
+فاعل|Nom d'agent (participe actif)|nom
+مفعول|Nom de patient (participe passif)|nom
+فعيل|Adjectif intensif|adjectif
+فعال|Nom verbal / Métier|nom
+فعالة|Nom d'activité / Métier féminin|nom
+تفعيل|Masdar de la forme II (intensif)|nom
+افتعل|Forme VIII (réflexif/réciproque)|verbe
+انفعل|Forme VII (passif/réflexif)|verbe
+استفعل|Forme X (demande/requête)|verbe
+تفاعل|Forme VI (réciprocité)|verbe
+تفعّل|Forme V (réflexif de II)|verbe
+مفعل|Nom de lieu / instrument|nom
+مفعلة|Nom de lieu (féminin)|nom
+فعول|Nom verbal intensif|nom
+أفعل|Forme IV (causatif) / Élatif|verbe
+فُعَل|Pluriel brisé (schème)|nom
+فِعَال|Pluriel / Nom verbal|nom

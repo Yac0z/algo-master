@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>لعبة الاشتقاق — Morphology Game</title>
+    <link rel="stylesheet" href="/static/game.css">
+</head>
+<body>
+    <header>
+        <h1>🎮 لعبة الاشتقاق العربي</h1>
+        <p>تعلم الصرف العربي من خلال الألعاب التفاعلية</p>
+    </header>
+
+    <main class="container">
+
+        <!-- ===== Player Bar ===== -->
+        <div class="player-bar">
+            <div class="player-info">
+                <label>الاسم: <input id="player" placeholder="اسم اللاعب" value=""></label>
+                <label>المستوى:
+                    <select id="level">
+                        <option value="easy">سهل</option>
+                        <option value="medium">متوسط</option>
+                        <option value="hard">صعب</option>
+                    </select>
+                </label>
+            </div>
+            <div class="player-stats">
+                <div class="stat-pill"><span class="stat-icon">⭐</span> XP: <span id="xp-display">0</span></div>
+                <div class="stat-pill"><span class="stat-icon">📊</span> المستوى: <span id="level-display">1</span></div>
+                <div class="stat-pill streak-pill"><span class="stat-icon">🔥</span> السلسلة: <span id="streak-display">0</span></div>
+                <div class="stat-pill"><span class="stat-icon">🏆</span> النقاط: <span id="score-display">0</span></div>
+            </div>
+        </div>
+
+        <!-- ===== XP Progress Bar ===== -->
+        <div class="xp-bar-container">
+            <div class="xp-bar" id="xp-bar" style="width: 0%"></div>
+            <span class="xp-label" id="xp-label">0 / 100 XP</span>
+        </div>
+
+        <!-- ===== Mode Selection ===== -->
+        <div id="mode-selection" class="mode-grid">
+            <div class="mode-card" data-mode="classic" onclick="selectMode('classic')">
+                <div class="mode-icon">🎯</div>
+                <h3>الاختبار الكلاسيكي</h3>
+                <p>أجب على أسئلة الاشتقاق واكسب النقاط</p>
+                <span class="mode-badge">3 مستويات</span>
+            </div>
+            <div class="mode-card" data-mode="time-attack" onclick="selectMode('time-attack')">
+                <div class="mode-icon">⏱️</div>
+                <h3>سباق الوقت</h3>
+                <p>أجب على أكبر عدد من الأسئلة في 60 ثانية</p>
+                <span class="mode-badge">سرعة</span>
+            </div>
+            <div class="mode-card" data-mode="word-explorer" onclick="selectMode('word-explorer')">
+                <div class="mode-icon">🧭</div>
+                <h3>مستكشف الكلمات</h3>
+                <p>اكتشف جميع مشتقات جذر معين</p>
+                <span class="mode-badge">استكشاف</span>
+            </div>
+            <div class="mode-card" data-mode="pattern-master" onclick="selectMode('pattern-master')">
+                <div class="mode-icon">🧩</div>
+                <h3>خبير الأوزان</h3>
+                <p>طابق الكلمات مع أوزانها الصرفية</p>
+                <span class="mode-badge">مطابقة</span>
+            </div>
+            <div class="mode-card" data-mode="root-chain" onclick="selectMode('root-chain')">
+                <div class="mode-icon">🔗</div>
+                <h3>سلسلة الجذور</h3>
+                <p>سلسلة من التحديات تربط بين الجذور</p>
+                <span class="mode-badge">تحدي</span>
+            </div>
+            <div class="mode-card mode-card-special" onclick="selectMode('achievements')">
+                <div class="mode-icon">🏅</div>
+                <h3>الإنجازات</h3>
+                <p>اعرض إنجازاتك وتقدمك</p>
+                <span class="mode-badge">تقدم</span>
+            </div>
+        </div>
+
+        <!-- ===== Classic Quiz Game ===== -->
+        <div id="game-classic" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🎯 الاختبار الكلاسيكي</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div id="classic-prompt" class="prompt">جلب سؤال...</div>
+            <div id="classic-choices" class="choices"></div>
+            <div id="classic-feedback" class="feedback"></div>
+            <div id="classic-answer-input" class="answer-input-container" style="display:none">
+                <input type="text" id="classic-spell-input" placeholder="اكتب الكلمة كاملة" dir="rtl">
+                <button onclick="submitSpellAnswer()">تأكيد</button>
+            </div>
+            <div class="controls">
+                <button id="nextBtn" onclick="classicNext()">السؤال التالي ←</button>
+                <button onclick="showLeaderboard('classic')">🏆 لوحة المتصدرين</button>
+            </div>
+        </div>
+
+        <!-- ===== Time Attack Game ===== -->
+        <div id="game-time-attack" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>⏱️ سباق الوقت</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div class="timer-bar-container">
+                <div class="timer-bar" id="ta-timer-bar"></div>
+                <span class="timer-label" id="ta-timer-label">60</span>
+            </div>
+            <div class="ta-stats">
+                <span>✓ <span id="ta-correct">0</span></span>
+                <span>✗ <span id="ta-wrong">0</span></span>
+                <span>النقاط: <span id="ta-points">0</span></span>
+            </div>
+            <div id="ta-prompt" class="prompt"></div>
+            <div id="ta-choices" class="choices"></div>
+            <div id="ta-feedback" class="feedback"></div>
+            <div class="controls" id="ta-start-controls">
+                <button id="ta-start-btn" onclick="startTimeAttack()">🚀 ابدأ!</button>
+            </div>
+            <div class="controls" id="ta-end-controls" style="display:none">
+                <button onclick="startTimeAttack()">🔄 إعادة</button>
+                <button onclick="showLeaderboard('time-attack')">🏆 المتصدرون</button>
+            </div>
+        </div>
+
+        <!-- ===== Word Explorer Game ===== -->
+        <div id="game-word-explorer" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🧭 مستكشف الكلمات</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div id="we-prompt" class="prompt"></div>
+            <div class="explorer-progress">
+                <div class="explorer-bar-container">
+                    <div class="explorer-bar" id="we-progress-bar" style="width:0%"></div>
+                </div>
+                <span id="we-progress-text">0 / 0</span>
+            </div>
+            <div class="we-input-area">
+                <input type="text" id="we-guess-input" placeholder="اكتب مشتقًا..." dir="rtl">
+                <button onclick="submitExplorerGuess()">🔍 تحقق</button>
+            </div>
+            <div id="we-hint" class="hint-box" style="display:none"></div>
+            <div id="we-found-words" class="found-words"></div>
+            <div id="we-feedback" class="feedback"></div>
+            <div class="controls">
+                <button onclick="showExplorerHint()">💡 تلميح</button>
+                <button onclick="finishExplorer()">✅ إنهاء</button>
+                <button onclick="startWordExplorer()">🔄 تحدي جديد</button>
+            </div>
+        </div>
+
+        <!-- ===== Pattern Master Game ===== -->
+        <div id="game-pattern-master" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🧩 خبير الأوزان</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div id="pm-prompt" class="prompt">طابق كل كلمة مع وزنها الصرفي</div>
+            <div id="pm-board" class="pattern-board"></div>
+            <div id="pm-feedback" class="feedback"></div>
+            <div class="controls">
+                <button onclick="submitPatternMaster()">✅ تأكيد</button>
+                <button onclick="startPatternMaster()">🔄 تحدي جديد</button>
+            </div>
+        </div>
+
+        <!-- ===== Root Chain Game ===== -->
+        <div id="game-root-chain" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🔗 سلسلة الجذور</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div class="chain-progress">
+                <span id="rc-step-label">الخطوة 1</span>
+                <div class="chain-dots" id="rc-dots"></div>
+            </div>
+            <div id="rc-prompt" class="prompt"></div>
+            <div id="rc-input-area" class="chain-input-area">
+                <input type="text" id="rc-answer-input" placeholder="اكتب إجابتك..." dir="rtl">
+                <button onclick="submitChainStep()">➡️ التالي</button>
+            </div>
+            <div id="rc-feedback" class="feedback"></div>
+            <div class="controls" id="rc-controls" style="display:none">
+                <button onclick="startRootChain()">🔄 سلسلة جديدة</button>
+            </div>
+        </div>
+
+        <!-- ===== Achievements Panel ===== -->
+        <div id="game-achievements" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🏅 الإنجازات</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div id="achievements-grid" class="achievements-grid"></div>
+            <div class="session-stats">
+                <h3>📊 إحصائياتك</h3>
+                <div class="stats-grid" id="session-stats-grid"></div>
+            </div>
+        </div>
+
+        <!-- ===== Leaderboard Panel ===== -->
+        <div id="game-leaderboard" class="game-panel" style="display:none">
+            <div class="panel-header">
+                <h2>🏆 لوحة المتصدرين</h2>
+                <button class="back-btn" onclick="backToMenu()">↩ القائمة</button>
+            </div>
+            <div class="leaderboard-filters">
+                <button class="lb-filter active" data-mode="" onclick="filterLeaderboard('')">الكل</button>
+                <button class="lb-filter" data-mode="classic" onclick="filterLeaderboard('classic')">كلاسيكي</button>
+                <button class="lb-filter" data-mode="time-attack" onclick="filterLeaderboard('time-attack')">سباق الوقت</button>
+                <button class="lb-filter" data-mode="word-explorer" onclick="filterLeaderboard('word-explorer')">مستكشف</button>
+                <button class="lb-filter" data-mode="pattern-master" onclick="filterLeaderboard('pattern-master')">أوزان</button>
+                <button class="lb-filter" data-mode="root-chain" onclick="filterLeaderboard('root-chain')">سلسلة</button>
+            </div>
+            <div id="leaderboard-content" class="leaderboard-content"></div>
+        </div>
+
+        <!-- ===== Notification Toast ===== -->
+        <div id="toast-container" class="toast-container"></div>
+
+    </main>
+
+    <footer>
+        <small>مبني على محرك الاشتقاق الموجود في المشروع | <a href="/" style="color:#aaa">الصفحة الرئيسية</a></small>
+    </footer>
+
+    <script src="/static/game.js"></script>
+</body>
+</html>

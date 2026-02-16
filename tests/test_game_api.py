@@ -1,0 +1,35 @@
+import pytest
+
+from web_gui import app, init_data
+
+
+@pytest.fixture(autouse=True)
+def client():
+    # Ensure data is loaded
+    init_data()
+    with app.test_client() as client:
+        yield client
+
+
+def test_game_question_and_validate(client):
+    rv = client.get('/api/game/question')
+    assert rv.status_code == 200
+    j = rv.get_json()
+    if not j.get('ok'):
+        pytest.skip('No game questions available in data')
+
+    q = j['question']
+    assert 'root' in q and 'choices' in q
+
+    # ensure at least one choice validates true
+    found_valid = False
+    for ch in q['choices']:
+        rv2 = client.post('/api/game/validate', json={'root': q['root'], 'choice': ch})
+        assert rv2.status_code == 200
+        r2 = rv2.get_json()
+        assert r2.get('ok') is True
+        if r2.get('valid'):
+            found_valid = True
+            break
+
+    assert found_valid, 'No valid choice matched the root derivations'
